@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>日程の更新｜おむすびころりん</title>
+<meta name="robots" content="noindex, nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Kaisei+Decol&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./assets/css/style.css">
+<style>
+.upd{padding:32px 0 20px}
+.upd h1{font-family:var(--serif);font-size:24px;color:#5a3a22;margin-bottom:4px}
+.upd .panel{font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",Meiryo,sans-serif;font-size:15px;line-height:1.6}
+.row2{display:flex;gap:12px}
+.row2 .field{flex:1;min-width:0}
+.steps{margin:0;padding-left:1.4em}
+.steps li{margin:4px 0}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+pre{margin:12px 0 0;padding:12px;background:#fff;border:1px solid #c9b99c;border-radius:6px;font-size:13px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main class="wrap upd">
+  <h1>日程の更新</h1>
+  <p>次回の開催日を入れて、ファイルを作ります。</p>
+
+  <form id="f" class="panel form" novalidate>
+    <div class="field">
+      <label for="date">日にち</label>
+      <input id="date" type="date">
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label for="start">開始</label>
+        <input id="start" type="time">
+      </div>
+      <div class="field">
+        <label for="end">終了</label>
+        <input id="end" type="time">
+      </div>
+    </div>
+    <div class="field">
+      <label for="memo">ひとこと（なくてもOK）</label>
+      <textarea id="memo" rows="3" placeholder="例：集会室で開催します。飲み物は持ち込みOKです。"></textarea>
+    </div>
+    <p class="err" id="err" hidden></p>
+    <div class="btns">
+      <button class="btn" type="submit">schedule.js を作る</button>
+      <button class="btn btn-sub" type="button" id="clear">日程なし（未定）にする</button>
+    </div>
+  </form>
+
+  <div id="out" class="panel" hidden>
+    <h3 style="margin:0 0 6px;font-family:var(--serif);font-size:20px">できました</h3>
+    <ol class="steps">
+      <li>「ダウンロード」を押します。</li>
+      <li>ダウンロードした <b>schedule.js</b> を、サイトの <b>assets/js</b> フォルダに上書きで入れます。</li>
+      <li>GitHub Desktop で Commit → Push します。</li>
+    </ol>
+    <pre id="code"></pre>
+    <div class="btns" style="margin-top:14px">
+      <button class="btn" type="button" id="dl">ダウンロード</button>
+      <button class="btn btn-sub" type="button" id="cp">中身をコピー</button>
+    </div>
+    <p class="copy-msg" id="msg" hidden></p>
+  </div>
+</main>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var text = "";
+
+  function build(s){
+    return "// ============================================================\n" +
+      "//  次回の開催日程（このファイルは update.html で作れます）\n" +
+      "//  手で直す場合は、\"\" の中の文字だけ書き換えてください。\n" +
+      "//  date は 2026-12-13 のように「年-月-日」で書きます。\n" +
+      "// ============================================================\n" +
+      "var SCHEDULE = {\n" +
+      "  date: " + JSON.stringify(s.date) + ",\n" +
+      "  start: " + JSON.stringify(s.start) + ",\n" +
+      "  end: " + JSON.stringify(s.end) + ",\n" +
+      "  memo: " + JSON.stringify(s.memo) + "\n" +
+      "};\n";
+  }
+
+  function show(s){
+    text = build(s);
+    $("code").textContent = text;
+    $("out").hidden = false;
+    $("msg").hidden = true;
+    $("out").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  $("f").addEventListener("submit", function(e){
+    e.preventDefault();
+    var err = $("err");
+    err.hidden = true;
+    var s = {
+      date: $("date").value,
+      start: $("start").value,
+      end: $("end").value,
+      memo: $("memo").value.trim().replace(/\s*\n\s*/g, " ")
+    };
+    if(!s.date || !s.start || !s.end){
+      err.textContent = "日にち・開始・終了の3つを入れてください。";
+      err.hidden = false;
+      return;
+    }
+    show(s);
+  });
+
+  $("clear").addEventListener("click", function(){
+    $("err").hidden = true;
+    show({ date: "", start: "", end: "", memo: "" });
+  });
+
+  $("dl").addEventListener("click", function(){
+    var url = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "schedule.js";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  });
+
+  $("cp").addEventListener("click", function(){
+    var m = $("msg");
+    function done(t){ m.textContent = t; m.hidden = false; }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(
+        function(){ done("コピーしました。schedule.js に貼り付けて保存してください。"); },
+        function(){ done("コピーできませんでした。下の文字を選んでコピーしてください。"); }
+      );
+    } else {
+      done("コピーできませんでした。下の文字を選んでコピーしてください。");
+    }
+  });
+})();
+</script>
+</body>
+</html>
