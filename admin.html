@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>運営用｜おむすびころりん</title>
+<meta name="robots" content="noindex, nofollow">
+<link href="https://fonts.googleapis.com/css2?family=Kaisei+Decol&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./assets/css/style.css">
+<style>
+.adm{padding:32px 0 20px}
+.adm h1{font-family:var(--serif);font-size:24px;color:#5a3a22;margin-bottom:4px}
+.adm .panel{font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",Meiryo,sans-serif;font-size:15px;line-height:1.6}
+.adm-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:20px}
+.adm-bar .spacer{flex:1}
+.item{margin-top:14px}
+.item.done{opacity:.55}
+.item-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px;color:#6b5a48}
+.tag{padding:2px 10px;border-radius:999px;background:#c8641f;color:#fff;font-weight:700;font-size:12px}
+.item-body{margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.item-actions{display:flex;gap:8px}
+.btn.sm{padding:6px 14px;font-size:13px}
+.empty{text-align:center;color:#6b5a48}
+</style>
+</head>
+<body>
+<main class="wrap adm">
+  <h1>運営用ページ</h1>
+  <p>住民から届いた「やってみたいこと」の一覧です。</p>
+
+  <!-- 合言葉 -->
+  <form id="login" class="panel field" novalidate>
+    <label for="pass">合言葉</label>
+    <input id="pass" type="password" autocomplete="current-password">
+    <p class="err" id="login-err" hidden></p>
+    <button class="btn" type="submit" style="margin-top:12px">ひらく</button>
+  </form>
+
+  <!-- 一覧 -->
+  <div id="main" hidden>
+    <div class="adm-bar">
+      <div class="chips" id="filters">
+        <label class="chip"><input type="radio" name="f" value="todo" checked><span>未対応</span></label>
+        <label class="chip"><input type="radio" name="f" value="all"><span>すべて</span></label>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn btn-sub sm" id="reload" type="button">更新</button>
+      <a class="btn btn-sub sm" href="./update.html">日程を変更</a>
+      <button class="btn btn-sub sm" id="logout" type="button">閉じる</button>
+    </div>
+    <div id="list" aria-live="polite"></div>
+  </div>
+</main>
+
+<script>
+// Apps Script をウェブアプリとして公開したURLを入れる
+var API_URL = "https://script.google.com/macros/s/AKfycbwx8C-Idh-6mWYdmIE_HX70UOhz8LLdvPPXiXFdQEjlHFUb37ImsKBDRueVZy4W1GOpPQ/exec";
+
+(function(){
+  var pass = "", items = [];
+  var $ = function(id){ return document.getElementById(id); };
+
+  function call(payload){
+    payload.pass = pass;
+    // text/plain にすると CORS のプリフライトが出ない
+    return fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    }).then(function(r){ return r.json(); });
+  }
+
+  function esc(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+
+  function render(){
+    var f = document.querySelector('input[name="f"]:checked').value;
+    var show = items.filter(function(i){ return f === "all" || !i.done; });
+    if(!show.length){
+      $("list").innerHTML = '<p class="panel empty">' + (f === "all" ? "まだ届いていません。" : "未対応のものはありません。") + '</p>';
+      return;
+    }
+    $("list").innerHTML = show.map(function(i){
+      return '<article class="panel item' + (i.done ? ' done' : '') + '" data-id="' + esc(i.id) + '">' +
+        '<div class="item-head"><span class="tag">' + esc(i.kind) + '</span>' +
+        '<span>' + esc(i.at) + '</span><span>' + esc(i.name) + '</span>' +
+        (i.room ? '<span>' + esc(i.room) + '号室</span>' : '') + '</div>' +
+        '<p class="item-body">' + esc(i.body) + '</p>' +
+        '<div class="item-actions">' +
+        '<button class="btn btn-sub sm" data-act="done">' + (i.done ? '未対応に戻す' : '対応済みにする') + '</button>' +
+        '<button class="btn btn-sub sm" data-act="delete">削除</button></div></article>';
+    }).join("");
+  }
+
+  function load(){
+    $("list").innerHTML = '<p class="panel empty">読み込み中...</p>';
+    return call({ action: "list" }).then(function(d){
+      if(!d.ok) throw new Error(d.message);
+      items = d.items;
+      render();
+    });
+  }
+
+  $("login").addEventListener("submit", function(e){
+    e.preventDefault();
+    var err = $("login-err");
+    err.hidden = true;
+    if(!API_URL){ err.textContent = "API_URL が設定されていません。"; err.hidden = false; return; }
+    pass = $("pass").value;
+    load().then(function(){
+      try { sessionStorage.setItem("omusubi-pass", pass); } catch(x){}
+      $("login").hidden = true;
+      $("main").hidden = false;
+    }).catch(function(x){
+      pass = "";
+      err.textContent = x.message || "読み込みに失敗しました。";
+      err.hidden = false;
+    });
+  });
+
+  $("filters").addEventListener("change", render);
+  $("reload").addEventListener("click", function(){ load().catch(function(x){ alert(x.message); }); });
+  $("logout").addEventListener("click", function(){
+    try { sessionStorage.removeItem("omusubi-pass"); } catch(x){}
+    location.reload();
+  });
+
+  $("list").addEventListener("click", function(e){
+    var b = e.target.closest("button[data-act]");
+    if(!b) return;
+    var id = b.closest(".item").getAttribute("data-id");
+    var it = items.filter(function(i){ return i.id === id; })[0];
+    if(b.dataset.act === "delete" && !confirm("この内容を削除しますか？（元に戻せません）")) return;
+    b.disabled = true;
+    var p = b.dataset.act === "delete"
+      ? { action: "delete", id: id }
+      : { action: "done", id: id, done: !it.done };
+    call(p).then(function(d){
+      if(!d.ok) throw new Error(d.message);
+      if(p.action === "delete") items = items.filter(function(i){ return i.id !== id; });
+      else it.done = p.done;
+      render();
+    }).catch(function(x){ alert("失敗しました：" + x.message); b.disabled = false; });
+  });
+
+  // 同じタブ内では合言葉を覚えておく
+  try {
+    var saved = sessionStorage.getItem("omusubi-pass");
+    if(saved && API_URL){ $("pass").value = saved; $("login").requestSubmit(); }
+  } catch(x){}
+})();
+</script>
+</body>
+</html>

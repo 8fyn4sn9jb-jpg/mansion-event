@@ -2,8 +2,8 @@
 // 設定
 // ========================================
 
-// 運営側のメールアドレス
-var CONTACT_EMAIL = "1k0n2t7@gmail.com";
+// 「やってみたいこと」の送信先（Apps Script）
+var REQUEST_API_URL = "https://script.google.com/macros/s/AKfycbwx8C-Idh-6mWYdmIE_HX70UOhz8LLdvPPXiXFdQEjlHFUb37ImsKBDRueVZy4W1GOpPQ/exec";
 
 // ========================================
 // 開催日程の表示
@@ -306,14 +306,14 @@ var SCHEDULE_SHEET_URL = "";
 
 
     // ========================================
-    // メール送信
+    // 送信（運営用ページに届く）
     // ========================================
 
     send.addEventListener('click',function(){
 
-        if(!CONTACT_EMAIL){
+        if(!REQUEST_API_URL){
 
-            msg.textContent = 'メールアドレスが設定されていません。';
+            msg.textContent = '送信先が設定されていません。';
             msg.hidden = false;
 
             return;
@@ -324,23 +324,21 @@ var SCHEDULE_SHEET_URL = "";
 
         var d = new FormData(form);
 
-        fetch('https://formsubmit.co/ajax/' + CONTACT_EMAIL,{
+        fetch(REQUEST_API_URL,{
 
             method:'POST',
 
+            // text/plain にすると CORS のプリフライトが出ない（Apps Script用）
             headers:{
-                'Content-Type':'application/json',
-                'Accept':'application/json'
+                'Content-Type':'text/plain;charset=utf-8'
             },
 
             body:JSON.stringify({
-
-                name:d.get('name') || '（無記名）',
-                room:d.get('room') || '',
+                action:'submit',
                 kind:d.get('kind'),
-                message:txt.value,
-                _subject:'おむすびころりん：お問い合わせ'
-
+                name:(d.get('name') || '').trim() || '（無記名）',
+                room:(d.get('room') || '').trim(),
+                body:(d.get('body') || '').trim()
             })
 
         })
@@ -353,9 +351,7 @@ var SCHEDULE_SHEET_URL = "";
 
         .then(function(data){
 
-            console.log('FormSubmitの返答:',data);
-
-            if(String(data.success) !== 'true'){
+            if(!data.ok){
 
                 throw new Error(data.message || '送信に失敗しました');
 
