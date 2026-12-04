@@ -9,8 +9,6 @@ var REQUEST_API_URL = "https://script.google.com/macros/s/AKfycbwx8C-Idh-6mWYdmI
 // 開催日程の表示
 // ========================================
 
-var SCHEDULE_SHEET_URL = "";
-
 (function(){
 
     var dEl = document.getElementById('sch-date');
@@ -153,27 +151,15 @@ var SCHEDULE_SHEET_URL = "";
 
     render(typeof SCHEDULE !== 'undefined' ? SCHEDULE : {});
 
-    if(SCHEDULE_SHEET_URL && window.fetch){
+    // 最新の日程をApps Scriptから読む（読めなければ schedule.js の内容のまま）
+    if(REQUEST_API_URL && window.fetch){
 
-        fetch(SCHEDULE_SHEET_URL)
+        fetch(REQUEST_API_URL + '?t=' + Date.now())
             .then(function(r){
-                return r.text();
+                return r.json();
             })
-            .then(function(t){
-
-                var rows = parseCSV(t);
-
-                if(rows.length < 2) return;
-
-                var r = rows[1];
-
-                render({
-                    date: r[0],
-                    start: r[1],
-                    end: r[2],
-                    memo: r[3]
-                });
-
+            .then(function(d){
+                if(d && d.ok && d.schedule) render(d.schedule);
             })
             .catch(function(){});
 

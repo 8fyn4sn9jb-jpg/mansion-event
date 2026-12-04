@@ -13,16 +13,14 @@
 .upd .panel{font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",Meiryo,sans-serif;font-size:15px;line-height:1.6}
 .row2{display:flex;gap:12px}
 .row2 .field{flex:1;min-width:0}
-.steps{margin:0;padding-left:1.4em}
-.steps li{margin:4px 0}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
-pre{margin:12px 0 0;padding:12px;background:#fff;border:1px solid #c9b99c;border-radius:6px;font-size:13px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.ok{color:#2e6b2e;font-weight:700}
 </style>
 </head>
 <body>
 <main class="wrap upd">
   <h1>日程の更新</h1>
-  <p>次回の開催日を入れて、ファイルを作ります。</p>
+  <p>保存すると、すぐサイトに反映されます。</p>
 
   <form id="f" class="panel form" novalidate>
     <div class="field">
@@ -43,101 +41,75 @@ pre{margin:12px 0 0;padding:12px;background:#fff;border:1px solid #c9b99c;border
       <label for="memo">ひとこと（なくてもOK）</label>
       <textarea id="memo" rows="3" placeholder="例：集会室で開催します。飲み物は持ち込みOKです。"></textarea>
     </div>
+    <div class="field">
+      <label for="pass">合言葉</label>
+      <input id="pass" type="password" autocomplete="current-password">
+    </div>
     <p class="err" id="err" hidden></p>
+    <p class="ok" id="ok" hidden></p>
     <div class="btns">
-      <button class="btn" type="submit">schedule.js を作る</button>
-      <button class="btn btn-sub" type="button" id="clear">日程なし（未定）にする</button>
+      <button class="btn" type="submit" id="save">保存する</button>
+      <button class="btn btn-sub" type="button" id="clear">日程なし（未定）にして保存</button>
     </div>
   </form>
-
-  <div id="out" class="panel" hidden>
-    <h3 style="margin:0 0 6px;font-family:var(--serif);font-size:20px">できました</h3>
-    <ol class="steps">
-      <li>「ダウンロード」を押します。</li>
-      <li>ダウンロードした <b>schedule.js</b> を、サイトの <b>assets/js</b> フォルダに上書きで入れます。</li>
-      <li>GitHub Desktop で Commit → Push します。</li>
-    </ol>
-    <pre id="code"></pre>
-    <div class="btns" style="margin-top:14px">
-      <button class="btn" type="button" id="dl">ダウンロード</button>
-      <button class="btn btn-sub" type="button" id="cp">中身をコピー</button>
-    </div>
-    <p class="copy-msg" id="msg" hidden></p>
-  </div>
+  <p style="margin-top:18px"><a href="./admin.html">← 運営用ページにもどる</a></p>
 </main>
 
 <script>
+// admin.html と同じURL
+var API_URL = "https://script.google.com/macros/s/AKfycbwx8C-Idh-6mWYdmIE_HX70UOhz8LLdvPPXiXFdQEjlHFUb37ImsKBDRueVZy4W1GOpPQ/exec";
+
 (function(){
   var $ = function(id){ return document.getElementById(id); };
-  var text = "";
+  var KEY = "omusubi-pass";
 
-  function build(s){
-    return "// ============================================================\n" +
-      "//  次回の開催日程（このファイルは update.html で作れます）\n" +
-      "//  手で直す場合は、\"\" の中の文字だけ書き換えてください。\n" +
-      "//  date は 2026-12-13 のように「年-月-日」で書きます。\n" +
-      "// ============================================================\n" +
-      "var SCHEDULE = {\n" +
-      "  date: " + JSON.stringify(s.date) + ",\n" +
-      "  start: " + JSON.stringify(s.start) + ",\n" +
-      "  end: " + JSON.stringify(s.end) + ",\n" +
-      "  memo: " + JSON.stringify(s.memo) + "\n" +
-      "};\n";
+  try { $("pass").value = sessionStorage.getItem(KEY) || ""; } catch(x){}
+
+  // いまの日程を読み込む
+  fetch(API_URL + "?t=" + Date.now()).then(function(r){ return r.json(); }).then(function(d){
+    if(!d.ok || !d.schedule) return;
+    $("date").value = d.schedule.date || "";
+    $("start").value = d.schedule.start || "";
+    $("end").value = d.schedule.end || "";
+    $("memo").value = d.schedule.memo || "";
+  }).catch(function(){});
+
+  function msg(t, good){
+    $("err").hidden = good; $("ok").hidden = !good;
+    (good ? $("ok") : $("err")).textContent = t;
   }
 
-  function show(s){
-    text = build(s);
-    $("code").textContent = text;
-    $("out").hidden = false;
-    $("msg").hidden = true;
-    $("out").scrollIntoView({ behavior: "smooth", block: "start" });
+  function save(s){
+    var pass = $("pass").value;
+    if(!pass){ msg("合言葉を入れてください。", false); return; }
+    $("save").disabled = true;
+    fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "schedule_set", pass: pass, schedule: s })
+    }).then(function(r){ return r.json(); }).then(function(d){
+      if(!d.ok) throw new Error(d.message || "保存に失敗しました");
+      try { sessionStorage.setItem(KEY, pass); } catch(x){}
+      msg("保存しました。サイトに反映されています。", true);
+    }).catch(function(x){
+      msg("エラー：" + x.message, false);
+    }).then(function(){ $("save").disabled = false; });
   }
 
   $("f").addEventListener("submit", function(e){
     e.preventDefault();
-    var err = $("err");
-    err.hidden = true;
     var s = {
-      date: $("date").value,
-      start: $("start").value,
-      end: $("end").value,
+      date: $("date").value, start: $("start").value, end: $("end").value,
       memo: $("memo").value.trim().replace(/\s*\n\s*/g, " ")
     };
-    if(!s.date || !s.start || !s.end){
-      err.textContent = "日にち・開始・終了の3つを入れてください。";
-      err.hidden = false;
-      return;
-    }
-    show(s);
+    if(!s.date || !s.start || !s.end){ msg("日にち・開始・終了の3つを入れてください。", false); return; }
+    save(s);
   });
 
   $("clear").addEventListener("click", function(){
-    $("err").hidden = true;
-    show({ date: "", start: "", end: "", memo: "" });
-  });
-
-  $("dl").addEventListener("click", function(){
-    var url = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = "schedule.js";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
-  });
-
-  $("cp").addEventListener("click", function(){
-    var m = $("msg");
-    function done(t){ m.textContent = t; m.hidden = false; }
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(text).then(
-        function(){ done("コピーしました。schedule.js に貼り付けて保存してください。"); },
-        function(){ done("コピーできませんでした。下の文字を選んでコピーしてください。"); }
-      );
-    } else {
-      done("コピーできませんでした。下の文字を選んでコピーしてください。");
-    }
+    if(!confirm("日程を「未定」に戻して保存しますか？")) return;
+    $("date").value = $("start").value = $("end").value = $("memo").value = "";
+    save({ date: "", start: "", end: "", memo: "" });
   });
 })();
 </script>
